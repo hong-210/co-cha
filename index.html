@@ -29,7 +29,11 @@ select,.btn{height:36px;border-radius:8px;border:1px solid var(--line);backgroun
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{height:34px;padding:0 10px;border:0;background:transparent;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--accent);color:#111;font-weight:700}
-.status{margin-left:auto;color:var(--mute);font-size:12.5px;display:flex;align-items:center;gap:6px}
+.live{display:flex;align-items:baseline;gap:8px;margin-left:auto}
+.live strong{font-size:20px;font-weight:700}
+.live span{font-size:13px;font-weight:600}
+.live .t{color:var(--mute);font-weight:400;font-size:12.5px}
+.status{color:var(--mute);font-size:12.5px;display:flex;align-items:center;gap:6px}
 .dot{width:8px;height:8px;border-radius:50%;background:#555}
 .dot.on{background:#2ecc71}.dot.err{background:#ff5b5b}
 .chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line)}
@@ -57,6 +61,7 @@ td .st[aria-pressed=true]{color:var(--accent)}
     <button class="btn star" id="star" type="button" aria-pressed="false" title="관심 종목에 추가/삭제" aria-label="관심 종목에 추가/삭제">☆<span class="sl"> 관심</span></button>
   </form>
   <div class="seg" id="intervals" role="group" aria-label="봉 주기"></div>
+  <div class="live" aria-live="polite"><strong class="num" id="livePx">-</strong><span class="num" id="liveCh"></span><span class="t num" id="countdown"></span></div>
   <div class="status"><span class="dot" id="dot"></span><span id="status">준비</span></div>
 </header>
 <div class="chips" id="chips" aria-label="관심 종목"></div>
@@ -110,6 +115,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
   #chartWrap{height:62vh}
   aside{border-left:0;border-top:1px solid var(--line)}
   .status{margin-left:0;width:100%}
+  .live{margin-left:0;width:100%}
   header{padding:8px 10px;gap:6px 8px}
   header h1{display:none}
   .sym{width:100%}
@@ -618,6 +624,7 @@ async function load() {
     state.bars = bars; state.source = 'binance';
     drawBars(true);
     analyzeAndDraw();
+    renderLive(); tickCountdown(); lastMsg = Date.now(); dropped = false;
     openWs();
     setStatus(`${symbol} · ${interval} · 업데이트 ${new Date().toLocaleTimeString('ko-KR')}`, 'on');
   } catch (e) {
@@ -781,26 +788,73 @@ function renderPanel() {
 
 // ---------- 실시간 ----------
 function closeWs() { if (state.ws) { state.ws.onclose = null; try { state.ws.close(); } catch (e) {} state.ws = null; } }
-let retry = 0, pollTimer = null;
+let retry = 0, pollTimer = null, lastMsg = 0, lastAnalyze = 0, lastChips = 0, dropped = false, refreshing = false;
+const LIVE_RECALC_MS = 10000;          // 진행 중인 봉 기준으로 선·이평선·도달을 다시 계산하는 간격
+
+function renderLive() {
+  const b = state.bars; if (!b.length) return;
+  const last = b[b.length - 1], prev = b.length > 1 ? b[b.length - 2].c : last.o;
+  const ch = (last.c / prev - 1) * 100, { up, dn } = colors();
+  $('livePx').textContent = fmt(last.c);
+  $('livePx').style.color = last.c >= prev ? up : dn;
+  $('liveCh').textContent = pctTxt(ch);
+  $('liveCh').style.color = ch >= 0 ? up : dn;
+}
+function tickCountdown() {
+  const b = state.bars; if (!b.length || state.source !== 'binance') { $('countdown').textContent = ''; return; }
+  const step = IV_SEC[state.interval] || (b.length > 1 ? b[b.length - 1].t - b[b.length - 2].t : 3600);
+  let left = b[b.length - 1].t + step - Date.now() / 1000;
+  if (left < 0) left = 0;
+  const h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60), s = Math.floor(left % 60);
+  $('countdown').textContent = `봉 마감까지 ${h ? h + ':' : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(s).padStart(2, '0')}`;
+}
+setInterval(tickCountdown, 1000);
+
+// 끊겼다 돌아오면 그 사이 봉이 빠지지 않도록 전체를 다시 받아 옴 (보던 화면 범위는 유지)
+async function refreshData(reason) {
+  if (refreshing || state.source !== 'binance') return;
+  refreshing = true;
+  try {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    const bars = await fetchKlines(state.symbol, state.interval, state.market, 1000);
+    state.bars = bars;
+    drawBars(false); analyzeAndDraw(); renderLive();
+    if (range) chart.timeScale().setVisibleLogicalRange(range);
+    setStatus(`${state.symbol} · ${state.interval} · ${reason || '다시 불러옴'} ${new Date().toLocaleTimeString('ko-KR')}`, 'on');
+  } catch (e) { setStatus('다시 불러오기 실패 · 재시도 중', 'err'); }
+  refreshing = false;
+}
+
+function applyBar(bar) {
+  const b = state.bars, last = b[b.length - 1];
+  if (last && last.t === bar.t) b[b.length - 1] = bar; else if (!last || bar.t > last.t) b.push(bar);
+  candle.update({ time: bar.t + TZ, open: bar.o, high: bar.h, low: bar.l, close: bar.c });
+  if ($('showV').checked) { const { up, dn } = colors(); volume.update({ time: bar.t + TZ, value: bar.v, color: (bar.c >= bar.o ? up : dn) + '55' }); }
+}
+
 function openWs() {
   if (state.source !== 'binance') return;
   const key = `${state.symbol.toLowerCase()}@kline_${state.interval}`;
   let ws;
   try { ws = new WebSocket(endpoints(state.market).ws + key); } catch (e) { startPolling(); return; }
   state.ws = ws;
-  ws.onopen = () => { retry = 0; stopPolling(); setStatus(`${state.symbol} · ${state.interval} · 실시간 연결됨`, 'on'); };
+  ws.onopen = () => {
+    retry = 0; stopPolling();
+    setStatus(`${state.symbol} · ${state.interval} · 실시간 연결됨`, 'on');
+    if (dropped) { dropped = false; refreshData('재연결 후 다시 불러옴'); }
+  };
   ws.onmessage = ev => {
+    lastMsg = Date.now();
     const k = JSON.parse(ev.data).k; if (!k) return;
-    const bar = { t: Math.floor(k.t / 1000), o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v };
-    const b = state.bars, last = b[b.length - 1];
-    if (last && last.t === bar.t) b[b.length - 1] = bar; else if (!last || bar.t > last.t) b.push(bar);
-    candle.update({ time: bar.t + TZ, open: bar.o, high: bar.h, low: bar.l, close: bar.c });
-    if ($('showV').checked) { const { up, dn } = colors(); volume.update({ time: bar.t + TZ, value: bar.v, color: (bar.c >= bar.o ? up : dn) + '55' }); }
-    if (k.x) analyzeAndDraw();
-    else { const before = state.reachKey, now = currentReach(state.result).map(x => x.kind + x.price).join('|'); state.reachKey = now; if (now !== before) drawLines(); renderPanel(); }   // 선은 봉 마감 때만 다시 계산
+    applyBar({ t: Math.floor(k.t / 1000), o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v });
+    renderLive();
+    const now = Date.now();
+    if (k.x || now - lastAnalyze >= LIVE_RECALC_MS) { lastAnalyze = now; analyzeAndDraw(); }   // 봉 마감 때 + 10초마다 선 다시 계산
+    else renderPanel();
+    if (now - lastChips > 3000) { lastChips = now; renderChips(); }
   };
   ws.onclose = () => {
-    state.ws = null;
+    state.ws = null; dropped = true;
     setStatus('실시간 연결 끊김 · 다시 연결 중', 'err');
     startPolling();
     setTimeout(() => { if (!state.ws) openWs(); }, Math.min(30000, 2000 * 2 ** retry++));
@@ -810,16 +864,26 @@ function startPolling() {
   if (pollTimer) return;
   pollTimer = setInterval(async () => {
     try {
-      const fresh = await fetchKlines(state.symbol, state.interval, state.market, 3);
-      for (const bar of fresh) {
-        const b = state.bars, last = b[b.length - 1];
-        if (last.t === bar.t) b[b.length - 1] = bar; else if (bar.t > last.t) b.push(bar);
-      }
-      drawBars(false); analyzeAndDraw();
+      const fresh = await fetchKlines(state.symbol, state.interval, state.market, 5);
+      const last = state.bars[state.bars.length - 1];
+      const step = IV_SEC[state.interval] || 3600;
+      if (last && fresh[0].t > last.t + step) { await refreshData('빠진 봉 채움'); return; }   // 사이가 비면 전체 다시
+      for (const bar of fresh) applyBar(bar);
+      renderLive(); analyzeAndDraw(); renderChips();
     } catch (e) {}
-  }, 20000);
+  }, 10000);
 }
 function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+// 휴대폰 화면을 껐다 켜거나 다른 탭에 있다 돌아오면: 데이터가 오래됐으면 다시 받고, 연결도 다시
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || state.source !== 'binance') return;
+  if (Date.now() - lastMsg > 15000) {
+    refreshData('화면 복귀 후 다시 불러옴');
+    if (!state.ws || state.ws.readyState > 1) { closeWs(); openWs(); }
+    loadMovers();
+  }
+});
 
 // ---------- 등락률 (고른 기간 기준) ----------
 const STABLE = new Set(['USDC', 'FDUSD', 'TUSD', 'BUSD', 'DAI', 'USDP', 'PAX', 'EUR', 'AEUR', 'EURI', 'USDE', 'PYUSD', 'USD1', 'XUSD', 'BFUSD', 'RLUSD', 'U']);
