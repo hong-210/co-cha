@@ -151,7 +151,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
         </select>
         <select id="scanIv" aria-label="스캔 봉 주기">
           <option value="chart">차트와 같은 주기</option>
-          <option value="15m">15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option>
+          <option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option>
         </select>
         <select id="minTouch" aria-label="알림할 선의 최소 닿은 횟수">
           <option value="2">2회 이상 닿은 선</option><option value="3" selected>3회 이상 닿은 선</option><option value="4">4회 이상 닿은 선</option>
@@ -538,7 +538,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
 {
 const $ = id => document.getElementById(id);
 const LC = window.LightweightCharts;
-const INTERVALS = ['5m', '15m', '1h', '4h', '1d'];
+const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const IV_SEC = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400 };
 const TZ = -new Date().getTimezoneOffset() * 60;           // 차트를 현지 시각으로 보이게
 const store = {
@@ -889,8 +889,8 @@ document.addEventListener('visibilitychange', () => {
 const STABLE = new Set(['USDC', 'FDUSD', 'TUSD', 'BUSD', 'DAI', 'USDP', 'PAX', 'EUR', 'AEUR', 'EURI', 'USDE', 'PYUSD', 'USD1', 'XUSD', 'BFUSD', 'RLUSD', 'U']);
 let tickers = [], tickMap = {}, moversTab = store.get('moversTab', 'up'), moversTimer = null, moversBusy = false;
 // 기간별 계산 방법: 최근 n개 봉의 시작 대비 지금 가격 (24시간은 바이낸스 24시간 시세를 그대로 씀)
-const WIN_SPEC = { '5m': { iv: '1m', n: 5 }, '15m': { iv: '1m', n: 15 }, '1h': { iv: '5m', n: 12 }, '4h': { iv: '15m', n: 16 }, '1d': null, '7d': { iv: '4h', n: 42 } };
-const WIN_NAME = { '5m': '5분', '15m': '15분', '1h': '1시간', '4h': '4시간', '1d': '24시간', '7d': '7일' };
+const WIN_SPEC = { '1m': { iv: '1m', n: 1 }, '5m': { iv: '1m', n: 5 }, '15m': { iv: '1m', n: 15 }, '1h': { iv: '5m', n: 12 }, '4h': { iv: '15m', n: 16 }, '1d': null, '7d': { iv: '4h', n: 42 } };
+const WIN_NAME = { '1m': '1분', '5m': '5분', '15m': '15분', '1h': '1시간', '4h': '4시간', '1d': '24시간', '7d': '7일' };
 function moversWindow() { const w = $('moversWin').value; return w === 'chart' ? state.interval : w; }
 async function fetchTickers(market) {
   const urls = market === 'futures'
