@@ -135,7 +135,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       <span><i style="background:var(--sup)"></i>지지선</span>
       <span><i style="background:var(--tup)"></i>상승 추세선 (저점 연결)</span>
       <span><i style="background:var(--tdn)"></i>하락 추세선 (고점 연결)</span>
-      <span><i style="background:#e7eaf0"></i><span id="maLegend">200 이평선</span></span>
+      <span><i style="background:#e7eaf0"></i><span id="maLegend">100 SMA 이평선</span></span>
       <div style="flex-basis:100%;margin-top:4px"><div class="tbadge" id="tbadge" hidden></div></div>
     </div>
     <div class="banner" id="banner" role="alert"></div>
@@ -174,7 +174,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       <div id="alertLog" class="empty">아직 없음</div>
     </section>
     <section id="flatSec">
-      <h2><span id="flatTitle">200 SMA</span> 이평선이 완만한 종목</h2>
+      <h2><span id="flatTitle">100 SMA</span> 이평선이 완만한 종목</h2>
       <div class="set" style="margin-bottom:8px">
         <label for="flatThr">완만 기준 (20봉 동안 이평선 변화 ≤ ATR의 몇 배)</label><output id="flatThrOut"></output>
         <input type="range" id="flatThr" min="0.1" max="1.5" step="0.1" value="0.5" style="grid-column:1/-1">
@@ -215,7 +215,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       <div id="alerts"></div>
     </section>
     <section>
-      <h2>주 추세 (<span id="maName">200 SMA</span>)</h2>
+      <h2>주 추세 (<span id="maName">100 SMA</span>)</h2>
       <div id="trendBox" class="empty">-</div>
     </section>
     <section>
@@ -251,7 +251,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
         <label for="reachAtr">도달 기준 (선까지 ATR 배수, 작을수록 엄격)</label><output id="reachAtrOut"></output>
         <input type="range" id="reachAtr" min="0.1" max="1" step="0.1" value="0.2" style="grid-column:1/-1">
         <label for="maPeriod">이동평균 기간 · 종류</label>
-        <span style="display:flex;gap:6px"><select id="maPeriod" aria-label="이동평균 기간"><option>50</option><option>100</option><option selected>200</option></select><select id="maType" aria-label="이동평균 종류"><option value="SMA" selected>SMA</option><option value="EMA">EMA</option></select></span>
+        <span style="display:flex;gap:6px"><select id="maPeriod" aria-label="이동평균 기간"><option>50</option><option selected>100</option><option>200</option></select><select id="maType" aria-label="이동평균 종류"><option value="SMA" selected>SMA</option><option value="EMA">EMA</option></select></span>
         <label for="win">분석 범위 (최근 봉 수)</label><output id="winOut"></output>
         <input type="range" id="win" min="150" max="1000" step="50" value="400" style="grid-column:1/-1">
       </div>
@@ -503,7 +503,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
 
   const DEFAULTS = {
     pivotK: 5, tolAtr: 0.5, minTouches: 2, perSide: 4,
-    maPeriod: 200, maType: 'SMA', meetBars: 5, reachAtr: 0.2, minGapAtr: 1.0, trendPivots: 14, minSpan: 10, trendTolAtr: 0.3, trendCount: 2, maxTrendDistAtr: 6,
+    maPeriod: 100, maType: 'SMA', meetBars: 5, reachAtr: 0.2, minGapAtr: 1.0, trendPivots: 14, minSpan: 10, trendTolAtr: 0.3, trendCount: 2, maxTrendDistAtr: 6,
   };
 
   function analyze(bars, userOpt) {
@@ -566,6 +566,7 @@ const state = {
   bars: [], result: null, ws: null, wsKey: '', flags: {}, source: 'binance',
 };
 const S = store.get('settings', {});
+if (!store.get('ma100Default', false)) { S.maPeriod = '100'; store.set('settings', S); store.set('ma100Default', true); }   // 기본값 MA100 전환 (한 번만)
 for (const [id, v] of Object.entries(S)) { const el = $(id); if (!el) continue; if (el.type === 'checkbox') el.checked = v; else el.value = v; }
 
 // ---------- 차트 ----------
