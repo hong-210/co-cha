@@ -99,6 +99,7 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--mute);font-weight:600}
 td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0}
 #movers td:first-child{color:var(--mute);width:22px}
+#scanOut,#movers{overflow-x:auto}
 #movers td:nth-child(2),#movers th:nth-child(2){text-align:left}
 #movers tr.cur td{background:#1f2430}
 .scanbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -128,7 +129,6 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       <span><i style="background:var(--sup)"></i>지지선</span>
       <span><i style="background:var(--tup)"></i>상승 추세선 (저점 연결)</span>
       <span><i style="background:var(--tdn)"></i>하락 추세선 (고점 연결)</span>
-      <span><i style="background:#7fd3f0;width:9px;height:9px;border-radius:50%"></i>만날 지점</span>
       <span><i style="background:#e7eaf0"></i><span id="maLegend">200 이평선</span></span>
       <div style="flex-basis:100%;margin-top:4px"><div class="tbadge" id="tbadge" hidden></div></div>
     </div>
@@ -136,7 +136,7 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
   </div>
   <aside>
     <section id="scanSec">
-      <h2>종목 스크리닝 · 만남 직전 알림</h2>
+      <h2>종목 스크리닝 · 지지·저항선 도달 알림</h2>
       <div class="scanbar">
         <select id="scanUniverse" aria-label="스캔 대상">
           <option value="watch">관심 종목</option>
@@ -147,19 +147,23 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
           <option value="chart">차트와 같은 주기</option>
           <option value="15m">15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option>
         </select>
+        <select id="minTouch" aria-label="알림할 선의 최소 닿은 횟수">
+          <option value="2">2회 이상 닿은 선</option><option value="3" selected>3회 이상 닿은 선</option><option value="4">4회 이상 닿은 선</option>
+        </select>
         <button class="btn primary" id="scanBtn" type="button">지금 스캔</button>
       </div>
       <div class="toggles" style="margin:0 0 8px">
         <label><input type="checkbox" id="autoScan">자동 스캔 (5분마다)</label>
         <label><input type="checkbox" id="notify">브라우저 알림 + 소리</label>
         <label><input type="checkbox" id="notifyBreak">돌파·이탈도 알림</label>
-        <label><input type="checkbox" id="trendOnly">주 추세와 같은 방향 신호만 알림</label>
+        <label><input type="checkbox" id="trendOnly">주 추세와 같은 방향만 (상승 추세는 지지, 하락 추세는 저항)</label>
+        <label><input type="checkbox" id="reachTrend">추세선 도달도 포함</label>
       </div>
       <form id="addForm" style="display:flex;gap:6px;margin-bottom:8px">
         <input id="addSym" class="btn" style="width:130px;text-transform:uppercase" placeholder="관심 종목 추가" aria-label="관심 종목 추가" autocomplete="off" list="symList">
         <button class="btn" type="submit">추가</button>
       </form>
-      <div id="scanOut" class="empty">스캔하면 추세선이 지지·저항선과 곧 만나는 종목을 먼저 보여 줍니다. 알림을 켜 두면 새로 생긴 자리를 한 번씩 알려 줍니다.</div>
+      <div id="scanOut" class="empty">스캔하면 가격이 지지·저항선에 도달한 종목을 먼저 보여 줍니다. 알림을 켜 두면 같은 선은 12시간에 한 번만 알려 줍니다.</div>
       <h2 style="margin-top:12px">알림 기록</h2>
       <div id="alertLog" class="empty">아직 없음</div>
     </section>
@@ -204,8 +208,8 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       </div>
     </section>
     <section>
-      <h2>추세선과 수평선이 만날 자리 (<span id="meetN">5</span>봉 이내)</h2>
-      <div id="meets"></div>
+      <h2>지지·저항선 도달 (선까지 ATR의 <span id="reachN">0.2</span>배 이내)</h2>
+      <div id="reaches"></div>
     </section>
     <section>
       <h2>수평선 <span id="lvlNote" class="t"></span></h2>
@@ -226,8 +230,8 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
         <input type="range" id="tol" min="0.2" max="1.2" step="0.1" value="0.5" style="grid-column:1/-1">
         <label for="tcount">추세선 개수 (위·아래 각각)</label><output id="tcountOut"></output>
         <input type="range" id="tcount" min="0" max="3" step="1" value="2" style="grid-column:1/-1">
-        <label for="meetBars">만남 알림 기준 (몇 봉 전부터)</label><output id="meetBarsOut"></output>
-        <input type="range" id="meetBars" min="1" max="15" step="1" value="5" style="grid-column:1/-1">
+        <label for="reachAtr">도달 기준 (선까지 ATR 배수, 작을수록 엄격)</label><output id="reachAtrOut"></output>
+        <input type="range" id="reachAtr" min="0.1" max="1" step="0.1" value="0.2" style="grid-column:1/-1">
         <label for="maPeriod">이동평균 기간 · 종류</label>
         <span style="display:flex;gap:6px"><select id="maPeriod" aria-label="이동평균 기간"><option>50</option><option>100</option><option selected>200</option></select><select id="maType" aria-label="이동평균 종류"><option value="SMA" selected>SMA</option><option value="EMA">EMA</option></select></span>
         <label for="win">분석 범위 (최근 봉 수)</label><output id="winOut"></output>
@@ -464,9 +468,24 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
     return { ma, ok: true, now, slopeAtr, above, dir, bias, label, distPct: (close / now - 1) * 100, period, type };
   }
 
+  // 가격이 수평선(또는 추세선)에 도달했는지: 현재 봉이 선 ± zone에 닿았거나, 현재가가 zone 안에 있음
+  function reaches(bars, levels, trends, atrNow, tolAtr) {
+    const n = bars.length, b = bars[n - 1], close = b.c, zone = tolAtr * atrNow, out = [];
+    const add = (kind, price, info) => {
+      const touched = b.l <= price + zone && b.h >= price - zone;
+      const near = Math.abs(close - price) <= zone;   // 현재가가 선 근처에 있을 때만 '도달'
+      if (!near) return;
+      out.push(Object.assign({ kind, price, distPct: (price / close - 1) * 100, distAtr: (price - close) / atrNow, touched }, info));
+    };
+    for (const l of levels) add(l.side === 'R' ? 'res' : 'sup', l.price, { level: l, touches: l.touches, bias: l.side === 'R' ? -1 : 1 });
+    for (const t of trends || []) add(t.kind === 'L' ? 'tup' : 'tdn', t.pa + t.slope * (n - 1 - t.a), { trend: t, touches: t.touches, bias: t.kind === 'L' ? 1 : -1 });
+    return out.sort((x, y) => Math.abs(x.distAtr) - Math.abs(y.distAtr));
+  }
+  const REACH_LABEL = { res: '저항선 도달', sup: '지지선 도달', tup: '상승 추세선 도달', tdn: '하락 추세선 도달' };
+
   const DEFAULTS = {
     pivotK: 5, tolAtr: 0.5, minTouches: 2, perSide: 4,
-    maPeriod: 200, maType: 'SMA', meetBars: 5, minGapAtr: 1.0, trendPivots: 14, minSpan: 10, trendTolAtr: 0.3, trendCount: 2, maxTrendDistAtr: 6,
+    maPeriod: 200, maType: 'SMA', meetBars: 5, reachAtr: 0.2, minGapAtr: 1.0, trendPivots: 14, minSpan: 10, trendTolAtr: 0.3, trendCount: 2, maxTrendDistAtr: 6,
   };
 
   function analyze(bars, userOpt) {
@@ -499,11 +518,12 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       m.bias = m.trend.kind === 'L' ? 1 : -1;
       m.withTrend = trend.ok && trend.bias !== 0 && trend.bias === m.bias;
     }
-    return { opt, atrNow, pivots: piv, meet, trend, resistance: hz.resistance, support: hz.support, tol: hz.tol,
+    const reach = reaches(bars, hz.resistance.concat(hz.support), up.concat(dn), atrNow, opt.reachAtr);
+    return { opt, atrNow, pivots: piv, meet, reach, trend, resistance: hz.resistance, support: hz.support, tol: hz.tol,
       trendUp: up, trendDown: dn, alerts, near, lastClose: bars[n - 1].c };
   }
 
-  const api = { analyze, atrSeries, findPivots, maSeries, maTrend, DEFAULTS };
+  const api = { analyze, atrSeries, findPivots, maSeries, maTrend, reaches, REACH_LABEL, DEFAULTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SRLevels = api;
 })(this);
@@ -626,7 +646,7 @@ function drawBars(fit) {
 
 // ---------- 분석과 그리기 ----------
 function currentOpt() {
-  return { pivotK: +$('k').value, perSide: +$('per').value, tolAtr: +$('tol').value, trendCount: +$('tcount').value, meetBars: +$('meetBars').value,
+  return { pivotK: +$('k').value, perSide: +$('per').value, tolAtr: +$('tol').value, trendCount: +$('tcount').value, reachAtr: +$('reachAtr').value,
     maPeriod: +$('maPeriod').value, maType: $('maType').value };
 }
 
@@ -639,7 +659,6 @@ function analyzeAndDraw() {
   const r = SRLevels.analyze(bars, opt);
   if (r) {
     r.trend = SRLevels.maTrend(all, opt.maPeriod, opt.maType, r.atrNow);
-    for (const m of r.meet) m.withTrend = r.trend.ok && r.trend.bias !== 0 && r.trend.bias === m.bias;
   }
   state.result = r ? Object.assign(r, { offset }) : null;
   drawLines();
@@ -659,6 +678,15 @@ function drawMA() {
   if (!r || !$('showMA').checked || !r.trend.ok) { maLine.setData([]); return; }
   maLine.setData(all.map((b, i) => isFinite(r.trend.ma[i]) ? { time: b.t + TZ, value: r.trend.ma[i] } : null).filter(Boolean));
 }
+function currentReach(r) {
+  if (!r) return [];
+  const win = state.bars.slice(r.offset);
+  const trends = $('showT').checked ? r.trendUp.concat(r.trendDown) : [];
+  const out = SRLevels.reaches(win, r.resistance.concat(r.support), trends, r.atrNow, +$('reachAtr').value).filter(x => x.touches >= +$('minTouch').value);
+  for (const x of out) x.withTrend = r.trend && r.trend.ok && r.trend.bias !== 0 && r.trend.bias === x.bias;
+  return out;
+}
+function reachText(x) { return SRLevels.REACH_LABEL[x.kind] + (x.touches ? ` (${x.touches}회 닿은 선)` : ''); }
 function trendColor(bias) { const { up, dn } = colors(); return bias > 0 ? up : bias < 0 ? dn : 'var(--mute)'; }
 function drawLines() {
   clearLines();
@@ -670,7 +698,8 @@ function drawLines() {
     for (const [arr, color, tag] of [[r.resistance, '#ff7a45', '저항'], [r.support, '#22c3a6', '지지']]) {
       for (const l of arr) {
         const w = l.touches >= strongest * 0.75 ? 3 : l.touches >= 3 ? 2 : 1;
-        priceLines.push(candle.createPriceLine({ price: l.price, color, lineWidth: w, lineStyle: LC.LineStyle.Solid, axisLabelVisible: true, title: `${tag} ${l.touches}회` }));
+        const hit = currentReach(r).some(x => x.level === l);
+        priceLines.push(candle.createPriceLine({ price: l.price, color, lineWidth: hit ? 4 : w, lineStyle: LC.LineStyle.Solid, axisLabelVisible: true, title: `${tag} ${l.touches}회${hit ? ' · 도달' : ''}` }));
       }
     }
   }
@@ -683,15 +712,6 @@ function drawLines() {
       const i0 = t.a, i1 = (n - 1 - off) + ext;
       const time0 = all[off + i0].t + TZ, time1 = all[n - 1].t + ext * step + TZ;
       s.setData([{ time: time0, value: t.pa }, { time: time1, value: t.pa + t.slope * (i1 - i0) }]);
-      trendSeries.push(s);
-    }
-  }
-  if ($('showT').checked && $('showH').checked && r.meet.length) {
-    const step = n > 1 ? all[n - 1].t - all[n - 2].t : 3600;
-    for (const m of r.meet.slice(0, 3)) {
-      const s = chart.addLineSeries({ color: '#7fd3f0', lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 6,
-        priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
-      s.setData([{ time: all[n - 1].t + Math.max(1, Math.round(m.barsLeft)) * step + TZ, value: m.level.price }]);
       trendSeries.push(s);
     }
   }
@@ -751,8 +771,9 @@ function renderPanel() {
     $('trendBox').className = 'empty'; $('trendBox').textContent = T.label; $('tbadge').hidden = true;
   }
   const step = state.bars.length > 1 ? state.bars[n - 1].t - state.bars[n - 2].t : 3600;
-  $('meets').innerHTML = r.meet.length ? r.meet.map(m => `<div class="meet"><b>${esc(m.label)}</b>${T.ok && T.bias !== 0 ? (m.withTrend ? ' <span style="color:#9be79b">· 주 추세와 같은 방향</span>' : ' <span style="color:#ffb27a">· 주 추세와 반대 방향</span>') : ''}<br>약 ${m.barsLeft.toFixed(1)}봉 뒤 (${esc(whenTxt(m.barsLeft * step))}) · 만나는 가격 ${fmt(m.level.price)} · 지금 두 선 간격 ${m.gapPct.toFixed(2)}%</div>`).join('')
-    : '<div class="empty">설정한 봉 수 안에 만나는 추세선·수평선이 없습니다.</div>';
+  const rc = currentReach(r);
+  $('reaches').innerHTML = rc.length ? rc.map(x => `<div class="meet"><b>${esc(reachText(x))}</b>${T.ok && T.bias !== 0 ? (x.withTrend ? ' <span style="color:#9be79b">· 주 추세와 같은 방향</span>' : ' <span style="color:#ffb27a">· 주 추세와 반대 방향</span>') : ''}<br>선 ${fmt(x.price)} · 현재가와 ${x.distPct >= 0 ? '+' : ''}${x.distPct.toFixed(2)}% · ${Math.abs(x.distAtr) < 0.05 ? '선 위에 있음' : (x.distPct > 0 ? '선 바로 아래' : '선 바로 위')}</div>`).join('')
+    : `<div class="empty">지금은 도달한 지지·저항선이 없습니다. (${esc($('minTouch').value)}회 이상 닿은 선 기준)</div>`;
   $('alertSec').hidden = !al.length;
   $('alerts').innerHTML = al.map(t => `<div class="alert">${esc(t)}</div>`).join('');
   document.title = (al.length ? '(돌파) ' : '') + `${state.symbol} ${fmt(last)} · 자동 지지·저항 차트`;
@@ -775,7 +796,8 @@ function openWs() {
     if (last && last.t === bar.t) b[b.length - 1] = bar; else if (!last || bar.t > last.t) b.push(bar);
     candle.update({ time: bar.t + TZ, open: bar.o, high: bar.h, low: bar.l, close: bar.c });
     if ($('showV').checked) { const { up, dn } = colors(); volume.update({ time: bar.t + TZ, value: bar.v, color: (bar.c >= bar.o ? up : dn) + '55' }); }
-    if (k.x) analyzeAndDraw(); else renderPanel();     // 선은 봉이 마감될 때만 다시 계산 (흔들림 방지)
+    if (k.x) analyzeAndDraw();
+    else { const before = state.reachKey, now = currentReach(state.result).map(x => x.kind + x.price).join('|'); state.reachKey = now; if (now !== before) drawLines(); renderPanel(); }   // 선은 봉 마감 때만 다시 계산
   };
   ws.onclose = () => {
     state.ws = null;
@@ -984,43 +1006,45 @@ async function scan() {
       const r = SRLevels.analyze(bars.slice(-win), opt);
       if (!r) continue;
       r.trend = SRLevels.maTrend(bars, opt.maPeriod, opt.maType, r.atrNow);
-      for (const mm of r.meet) mm.withTrend = r.trend.ok && r.trend.bias !== 0 && r.trend.bias === mm.bias;
       const tLabel = r.trend.ok ? r.trend.label : '';
       const last = r.lastClose;
-      const m = ($('trendOnly').checked ? r.meet.filter(x => x.withTrend) : r.meet)[0] || null;
+      let rc = r.reach.filter(x => ($('reachTrend').checked || x.kind === 'res' || x.kind === 'sup') && x.touches >= +$('minTouch').value);
+      for (const x of rc) x.withTrend = r.trend.ok && r.trend.bias !== 0 && r.trend.bias === x.bias;
+      if ($('trendOnly').checked) rc = rc.filter(x => x.withTrend);
+      const m = rc[0] || null;
       const br = r.alerts[0] || null;
-      if (m) fire(s, `${s.replace(/USDT$/, '')} · ${m.type === 'squeeze' ? '수렴' : '합류'} 임박 (${iv})`,
-        `${m.label} · 약 ${m.barsLeft.toFixed(1)}봉 뒤(${whenTxt(m.barsLeft * step)}) · ${fmt(m.level.price)} 부근${tLabel ? ' · ' + tLabel + (m.withTrend ? ' (같은 방향)' : '') : ''}`,
-        `${s}|${iv}|${m.type}|${m.trend.kind}${m.anchorT}|${m.level.price.toPrecision(5)}`);
+      if (m) fire(s, `${s.replace(/USDT$/, '')} · ${SRLevels.REACH_LABEL[m.kind]} (${iv})`,
+        `${reachText(m)} · 선 ${fmt(m.price)} · 현재 ${fmt(last)}${tLabel ? ' · ' + tLabel + (m.withTrend ? ' (같은 방향)' : '') : ''}`,
+        `${s}|${iv}|reach|${m.kind}|${m.price.toPrecision(5)}`);
       if (br && $('notifyBreak').checked && (!$('trendOnly').checked || (r.trend.ok && r.trend.bias === br.dir))) {
         const what = br.type === 'level' ? `수평선 ${fmt(br.level.price)}` : (br.line.kind === 'L' ? '상승 추세선' : '하락 추세선');
         fire(s, `${s.replace(/USDT$/, '')} · ${br.dir > 0 ? '상향 돌파' : '하향 이탈'} (${iv})`, `${what} ${br.dir > 0 ? '상향 돌파' : '하향 이탈'} · 현재 ${fmt(last)}${tLabel ? ' · ' + tLabel : ''}`,
           `${s}|${iv}|break|${br.type}|${br.type === 'level' ? br.level.price.toPrecision(5) : br.line.anchorT || br.line.a}|${bars[bars.length - 1].t}`);
       }
       state.flags[s] = !!(m || br);
-      rows.push({ s, last, m, br, trend: r.trend, sortKey: m ? m.barsLeft : br ? 50 : 100 + Math.min(
+      rows.push({ s, last, m, br, trend: r.trend, sortKey: m ? Math.abs(m.distAtr) : br ? 50 : 100 + Math.min(
         r.near.res ? Math.abs(pct(r.near.res.price, last)) : 99, r.near.sup ? Math.abs(pct(r.near.sup.price, last)) : 99) });
     } catch (e) { rows.push({ s, err: e.message, sortKey: 999 }); }
     await new Promise(r => setTimeout(r, 120));
   }
   rows.sort((a, b) => a.sortKey - b.sortKey);
-  const sig = r => r.m ? `<span style="color:#7fd3f0">${r.m.type === 'squeeze' ? '수렴' : '합류'} ${r.m.barsLeft.toFixed(1)}봉 전</span>`
+  const sig = r => r.m ? `<span style="color:${r.m.bias > 0 ? 'var(--sup)' : 'var(--res)'};font-weight:600">${esc(SRLevels.REACH_LABEL[r.m.kind])}</span> <span class="t">${r.m.touches}회</span>`
     : r.br ? `<span style="color:var(--accent)">${r.br.dir > 0 ? '상향 돌파' : '하향 이탈'}</span>` : '<span class="t">-</span>';
   const nSig = rows.filter(r => r.m).length;
   const nUp = rows.filter(r => r.trend && r.trend.ok && r.trend.bias > 0).length, nDn = rows.filter(r => r.trend && r.trend.ok && r.trend.bias < 0).length;
-  $('scanOut').innerHTML = `<div class="foot" style="margin-bottom:6px">${esc(iv)} 기준 · ${new Date().toLocaleTimeString('ko-KR')} · 만남 임박 ${nSig}종목 / ${rows.length}종목 · 주 추세 상승 ${nUp} · 하락 ${nDn}</div>
-    <table><thead><tr><th>종목</th><th>현재가</th><th>주 추세</th><th>신호</th><th>만나는 가격</th></tr></thead><tbody>${rows.map(r => r.err
+  $('scanOut').innerHTML = `<div class="foot" style="margin-bottom:6px">${esc(iv)} 기준 · ${new Date().toLocaleTimeString('ko-KR')} · 선 도달 ${nSig}종목 / ${rows.length}종목 · 주 추세 상승 ${nUp} · 하락 ${nDn}</div>
+    <table><thead><tr><th>종목</th><th>현재가</th><th>주 추세</th><th>신호</th><th>선 가격 (거리)</th></tr></thead><tbody>${rows.map(r => r.err
     ? `<tr><td><button data-s="${esc(r.s)}">${esc(r.s.replace(/USDT$/, ''))}</button></td><td colspan="4" style="color:#ff8f8f;white-space:normal">${esc(r.err)}</td></tr>`
-    : `<tr><td>${starBtn(r.s)}<button data-s="${esc(r.s)}">${esc(r.s.replace(/USDT$/, ''))}</button></td><td class="num">${fmt(r.last)}</td><td style="color:${r.trend.ok ? trendColor(r.trend.bias) : 'var(--mute)'}">${esc(shortTrend(r.trend))}</td><td>${sig(r)}</td><td class="num">${r.m ? fmt(r.m.level.price) : '-'}</td></tr>`).join('')}</tbody></table>`;
+    : `<tr><td>${starBtn(r.s)}<button data-s="${esc(r.s)}">${esc(r.s.replace(/USDT$/, ''))}</button></td><td class="num">${fmt(r.last)}</td><td style="color:${r.trend.ok ? trendColor(r.trend.bias) : 'var(--mute)'}">${esc(shortTrend(r.trend))}</td><td>${sig(r)}</td><td class="num">${r.m ? `${fmt(r.m.price)} <span class="t">(${r.m.distPct >= 0 ? '+' : ''}${r.m.distPct.toFixed(2)}%)</span>` : '-'}</td></tr>`).join('')}</tbody></table>`;
   renderChips();
   $('scanBtn').disabled = false; scanning = false;
 }
 $('scanBtn').addEventListener('click', scan);
 for (const id of ['scanOut', 'alertLog']) $(id).addEventListener('click', e => { const s = e.target.dataset.s, st = e.target.dataset.star; if (st) { toggleWatch(st); return; } if (s) { state.symbol = s; $('sym').value = s; store.set('symbol', s); load(); } });
-for (const id of ['scanUniverse', 'scanIv', 'notifyBreak', 'trendOnly']) {
+for (const id of ['scanUniverse', 'scanIv', 'notifyBreak', 'trendOnly', 'reachTrend', 'minTouch']) {
   const el = $(id), v = store.get(id, null);
   if (v != null) { if (el.type === 'checkbox') el.checked = v; else el.value = v; }
-  el.addEventListener('change', () => store.set(id, el.type === 'checkbox' ? el.checked : el.value));
+  el.addEventListener('change', () => { store.set(id, el.type === 'checkbox' ? el.checked : el.value); if (id === 'minTouch' && state.result) { drawLines(); renderPanel(); } });
 }
 $('autoScan').addEventListener('change', () => {
   clearInterval(scanTimer); scanTimer = null;
@@ -1060,12 +1084,12 @@ $('symForm').addEventListener('submit', e => {
 });
 $('market').addEventListener('change', () => { state.market = $('market').value; store.set('market', state.market); load(); startMovers(); });
 
-const SETTING_IDS = ['k', 'per', 'tol', 'tcount', 'meetBars', 'maPeriod', 'maType', 'win', 'showH', 'showT', 'showP', 'showV', 'showMA', 'krColor'];
+const SETTING_IDS = ['k', 'per', 'tol', 'tcount', 'reachAtr', 'maPeriod', 'maType', 'win', 'showH', 'showT', 'showP', 'showV', 'showMA', 'krColor'];
 function syncOutputs() {
   $('kOut').textContent = $('k').value; $('perOut').textContent = $('per').value;
   $('tolOut').textContent = (+$('tol').value).toFixed(1); $('tcountOut').textContent = $('tcount').value;
   $('winOut').textContent = $('win').value;
-  $('meetBarsOut').textContent = $('meetBars').value; $('meetN').textContent = $('meetBars').value;
+  $('reachAtrOut').textContent = (+$('reachAtr').value).toFixed(1); $('reachN').textContent = (+$('reachAtr').value).toFixed(1);
   const maName = `${$('maPeriod').value} ${$('maType').value}`;
   $('maName').textContent = maName; $('maLegend').textContent = maName + ' 이평선';
 }
