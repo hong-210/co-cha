@@ -104,7 +104,7 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--mute);font-weight:600}
 td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0}
 #movers td:first-child{color:var(--mute);width:22px}
-#scanOut,#movers{overflow-x:auto}
+#scanOut,#movers,#flatOut{overflow-x:auto}
 #movers td:nth-child(2),#movers th:nth-child(2){text-align:left}
 #movers tr.cur td{background:#1f2430}
 .scanbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -172,6 +172,18 @@ td button{border:0;background:none;color:var(--accent);font-weight:600;padding:0
       <div id="scanOut" class="empty">스캔하면 가격이 지지·저항선에 도달한 종목을 먼저 보여 줍니다. 알림을 켜 두면 같은 선은 12시간에 한 번만 알려 줍니다.</div>
       <h2 style="margin-top:12px">알림 기록</h2>
       <div id="alertLog" class="empty">아직 없음</div>
+    </section>
+    <section id="flatSec">
+      <h2><span id="flatTitle">200 SMA</span> 이평선이 완만한 종목</h2>
+      <div class="set" style="margin-bottom:8px">
+        <label for="flatThr">완만 기준 (20봉 동안 이평선 변화 ≤ ATR의 몇 배)</label><output id="flatThrOut"></output>
+        <input type="range" id="flatThr" min="0.1" max="1.5" step="0.1" value="0.5" style="grid-column:1/-1">
+      </div>
+      <div class="scanbar">
+        <button class="btn primary" id="flatBtn" type="button">완만한 종목 찾기</button>
+        <span class="t" style="font-size:12.5px">대상·봉 주기는 위 스크리닝 설정을 따름</span>
+      </div>
+      <div id="flatOut" class="empty">이평선 기울기가 작은 종목(뚜렷한 추세 없이 옆으로 가는 종목)을 오래 평평했던 순서로 보여 줍니다.</div>
     </section>
     <section id="moversSec">
       <h2><span id="moversTitle">등락률</span> <span class="t" id="moversTime"></span></h2>
@@ -1125,6 +1137,58 @@ $('notify').addEventListener('change', async () => {
   } catch (e) {}
 });
 renderAlertLog();
+
+// ---------- 이평선 완만 종목 ----------
+// 최근 20봉 이평선 변화를 그 시점 ATR로 나눈 값이 기준 이하인 상태가 지금까지 몇 봉 이어졌는지
+function flatInfo(bars, period, type, thr) {
+  const ma = SRLevels.maSeries(bars, period, type), atr = SRLevels.atrSeries(bars, 14), n = bars.length;
+  const sl = i => (ma[i] - ma[i - 20]) / atr[i];
+  if (n < period + 21 || !isFinite(ma[n - 21])) return null;
+  const now = sl(n - 1);
+  let run = 0;
+  for (let i = n - 1; i >= period + 19 && isFinite(ma[i - 20]) && Math.abs(sl(i)) <= thr; i--) run++;
+  return { slopeAtr: now, slopePct: (ma[n - 1] / ma[n - 21] - 1) * 100, run, ma: ma[n - 1],
+    dist: (bars[n - 1].c / ma[n - 1] - 1) * 100, last: bars[n - 1].c, flat: Math.abs(now) <= thr, capped: run >= n - period - 20 };
+}
+function durTxt(sec) {
+  if (sec < 3600) return Math.round(sec / 60) + '분';
+  if (sec < 86400 * 2) return (sec / 3600).toFixed(sec < 36000 ? 1 : 0) + '시간';
+  return (sec / 86400).toFixed(1) + '일';
+}
+let flatBusy = false;
+async function findFlat() {
+  if (flatBusy) return; flatBusy = true; $('flatBtn').disabled = true;
+  const iv = $('scanIv').value === 'chart' ? state.interval : $('scanIv').value;
+  const step = IV_SEC[iv] || 3600, thr = +$('flatThr').value, period = +$('maPeriod').value, type = $('maType').value;
+  let syms = [];
+  try { syms = await scanUniverse(); } catch (e) { syms = state.watch.slice(); }
+  const rows = [];
+  for (let i = 0; i < syms.length; i++) {
+    const s = syms[i];
+    $('flatOut').innerHTML = `<div class="empty">찾는 중 ${i + 1}/${syms.length} · ${esc(s)} · ${esc(iv)}</div>`;
+    try {
+      const bars = await fetchKlines(s, iv, state.market, 1000);
+      const f = flatInfo(bars, period, type, thr);
+      if (f) rows.push(Object.assign({ s }, f));
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const flat = rows.filter(r => r.flat).sort((a, b) => b.run - a.run || Math.abs(a.slopeAtr) - Math.abs(b.slopeAtr));
+  const { up, dn } = colors();
+  $('flatOut').className = '';
+  $('flatOut').innerHTML = `<div class="foot" style="margin-bottom:6px">${esc(iv)} 기준 · ${esc(period + ' ' + type)} · 완만 ${flat.length}종목 / ${rows.length}종목 · ${new Date().toLocaleTimeString('ko-KR')}</div>` + (flat.length
+    ? `<table><thead><tr><th>종목</th><th>현재가</th><th>기울기 (ATR / %)</th><th>이평선 대비</th><th>평평한 기간</th></tr></thead><tbody>${flat.map(r =>
+      `<tr><td>${starBtn(r.s)}<button data-s="${esc(r.s)}">${esc(r.s.replace(/USDT$/, ''))}</button></td><td class="num">${fmt(r.last)}</td><td class="num">${r.slopeAtr >= 0 ? '+' : ''}${r.slopeAtr.toFixed(2)} / ${pctTxt(r.slopePct)}</td><td class="num" style="color:${r.dist >= 0 ? up : dn}">${r.dist >= 0 ? '위 ' : '아래 '}${pctTxt(r.dist)}</td><td class="num">${r.run}봉 (${esc(durTxt(r.run * step))}${r.capped ? ' 이상' : ''})</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">기준에 맞는 종목이 없습니다. 완만 기준을 조금 넓혀 보세요.</div>');
+  flatBusy = false; $('flatBtn').disabled = false;
+}
+$('flatBtn').addEventListener('click', findFlat);
+$('flatOut').addEventListener('click', e => { const s = e.target.dataset.s, st = e.target.dataset.star; if (st) { toggleWatch(st); return; } if (s) { state.symbol = s; $('sym').value = s; store.set('symbol', s); load(); } });
+$('flatThr').value = store.get('flatThr', $('flatThr').value);
+const syncFlat = () => { $('flatThrOut').textContent = (+$('flatThr').value).toFixed(1); $('flatTitle').textContent = `${$('maPeriod').value} ${$('maType').value}`; };
+$('flatThr').addEventListener('input', () => { store.set('flatThr', $('flatThr').value); syncFlat(); });
+for (const id of ['maPeriod', 'maType']) $(id).addEventListener('input', syncFlat);
+syncFlat();
 
 // ---------- 컨트롤 ----------
 $('intervals').innerHTML = INTERVALS.map(iv => `<button type="button" data-iv="${iv}" aria-pressed="${iv === state.interval}">${iv}</button>`).join('');
